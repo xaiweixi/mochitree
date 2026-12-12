@@ -1,9 +1,14 @@
-const CACHE='mochitree-core-1';
+// Cache the scene and hand controller for repeat visits, but refresh HTML when online.
+const CACHE='mochitree-core-2-music';
 const ROOT = new URL(self.registration.scope).pathname;
 const HANDS = ROOT + 'vendor/hands/';
 const CORE=[ROOT,HANDS+'hands.js'];
 self.addEventListener('install',e=>{
-  e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()));
+  e.waitUntil((async()=>{
+    const cache=await caches.open(CACHE);
+    await cache.addAll(CORE.map(path=>new Request(path,{cache:'reload'})));
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate',e=>{
   e.waitUntil((async()=>{
@@ -15,14 +20,27 @@ self.addEventListener('activate',e=>{
 self.addEventListener('fetch',e=>{
   const u=new URL(e.request.url);
   if (u.origin!==self.location.origin || e.request.method!=='GET') return;
-  const path=u.pathname===ROOT+'index.html' ? ROOT : u.pathname;
-  if(!CORE.includes(path) && !path.startsWith(HANDS))return;
+  const isPage=[ROOT, ROOT+'index.html', ROOT+'music.html'].includes(u.pathname);
+  if(!isPage && !u.pathname.startsWith(HANDS))return;
   e.respondWith((async()=>{
     const cache=await caches.open(CACHE);
+    const path=isPage ? ROOT : u.pathname;
     const cached=await cache.match(path);
-    if(cached)return cached;
-    const net=await fetch(path);
-    if(net.ok && net.type==='basic')await cache.put(path,net.clone()).catch(()=>{});
-    return net;
+    if(cached && !isPage)return cached;
+    const controller=new AbortController();
+    const timer=cached ? setTimeout(()=>controller.abort(),3200) : null;
+    try {
+      const net=await fetch(u.href,{cache:'no-cache',signal:controller.signal});
+      if(net.ok && net.type==='basic' && (!isPage || (net.headers.get('content-type')||'').includes('text/html'))) {
+        await cache.put(path,net.clone()).catch(()=>{});
+        return net;
+      }
+      return cached || net;
+    } catch(err) {
+      if(cached)return cached;
+      throw err;
+    } finally {
+      if(timer)clearTimeout(timer);
+    }
   })());
 });
