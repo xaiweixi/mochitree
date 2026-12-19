@@ -1,5 +1,5 @@
 // Cache the scene and hand controller for repeat visits, but refresh HTML when online.
-const CACHE='mochitree-core-3-effects';
+const CACHE='mochitree-core-4-laugh';
 const ROOT = new URL(self.registration.scope).pathname;
 const HANDS = ROOT + 'vendor/hands/';
 const CORE=[ROOT,HANDS+'hands.js'];
